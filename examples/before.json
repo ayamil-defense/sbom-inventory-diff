@@ -1,0 +1,1 @@
+{"bomFormat":"CycloneDX","specVersion":"1.6","components":[{"type":"library","name":"sample-widget","purl":"pkg:pypi/sample-widget@1.0"},{"type":"library","name":"retired-adapter","version":"1"}]}

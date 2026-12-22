@@ -1,0 +1,28 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "components": [
+    {
+      "type": "library",
+      "name": "adapter",
+      "version": "1",
+      "bom-ref": "new-a"
+    },
+    {
+      "type": "library",
+      "name": "core",
+      "version": "1",
+      "bom-ref": "new-b"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "new-a",
+      "dependsOn": []
+    },
+    {
+      "ref": "new-b",
+      "dependsOn": []
+    }
+  ]
+}
