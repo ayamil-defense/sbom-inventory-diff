@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.3.0 · Python standard library · Offline**
+**Ayamil Defense · v0.4.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -29,8 +29,8 @@ The included example adds the fresh adapter, removes the retired adapter and cha
 
 | Exit | Status | What to do |
 | --- | --- | --- |
-| 0 | match | The reported identities and version sets match. Review duplicate notices. |
-| 1 | different | Review added, removed and version-changed identities before approving. |
+| 0 | match | The selected comparisons match. Review duplicate notices and coverage. |
+| 1 | different | Review inventory and selected evidence changes before approving. |
 | 2 | incomplete | Fix missing, invalid, oversized or unsupported input and run again. |
 
 ## Comparison rules
@@ -42,7 +42,7 @@ The included example adds the fresh adapter, removes the retired adapter and cha
 - Inputs: CycloneDX JSON 1.4 through 1.7; up to 16 MiB each, 50,000 components and 32 nested levels. Reject nonregular input and final symbolic links identified by the local OS. Parent directory links are not checked.
 
 > [!IMPORTANT]
-> A match is not an authenticity claim or a security attestation. This tool does not validate the full CycloneDX schema, canonicalize ecosystem-specific package URLs, compare licenses, infer missing dependency edges, or look up vulnerabilities. Review report contents before sharing: inventory identifiers may be internal.
+> A match is not an authenticity claim or a security attestation. This tool does not validate the full CycloneDX schema, canonicalize ecosystem-specific package URLs, verify artifact bytes or signatures, compare licenses, infer missing dependency edges, or look up vulnerabilities. Review report contents before sharing: inventory identifiers may be internal.
 
 ## Dependency review
 
@@ -61,6 +61,33 @@ The synthetic example reports one removed edge (`adapter` → `core`), zero inve
 
 Both files must supply an explicit `dependencies` array; an empty array is valid. References must resolve unambiguously to a listed component (including nested components) or the optional metadata root. Duplicate declarations or edges, missing graph data, unresolved references and more than 100,000 declared edges per file return exit 2 rather than a misleading match. This compares only declared direct `dependsOn` edges; it does not infer missing edges or interpret `provides`, services, external BOM references, or transitive reachability. A match does not establish graph completeness.
 
+## Hash evidence review
+
+Use `--hashes` to flag a change in the hashes declared for a component **at the same exact identity and version**. This catches an important review case that ordinary inventory comparison misses: two builds declare the same package version but different artifact digests, or one build stops reporting a digest. A changed declaration is a review signal, not proof of tampering.
+
+Linux / macOS:
+
+    python3 sbom_compare.py examples/hashes-before.json examples/hashes-after.json --hashes --format json
+    python3 sbom_compare.py baseline.json candidate.json --hashes --summary-only
+
+Windows PowerShell:
+
+    py -3 sbom_compare.py examples/hashes-before.json examples/hashes-after.json --hashes --format json
+    $LASTEXITCODE
+
+This synthetic example reports one changed pair, zero inventory changes and exit 1. Without the option it reports match, preserving existing workflows. JSON adds a `hashes` object:
+
+```json
+{"count": 1, "shared_pairs": 1, "covered_pairs": 1}
+```
+
+The fields count changed exact identity/version pairs, pairs found in both documents and shared pairs with at least one declared digest in **either** document. Detailed output additionally lists `changes`, with `before_variants` and `after_variants` showing each distinct reported hash set and its component occurrence count. An empty hash set means the occurrence did not declare any hashes. An unchanged comparison with zero covered pairs has **no hash evidence**, not verified integrity. Coverage does not indicate that every occurrence or both sides supplied a digest.
+
+- Scope: component `hashes` arrays on ordinary and nested components; application metadata, external-reference hashes and changed-version pairs are excluded from this additional comparison. Added/removed identities and version-set changes remain visible in inventory results.
+- Hash row order and hexadecimal case do not matter. Identical digest entries within a component are collapsed; distinct digest sets on repeated components remain separately counted. Missing and empty arrays are equivalent. Occurrence drift is also visible here when at least one occurrence of a shared pair declares a hash; use `--occurrences` for every count change.
+- Validates exact algorithm names and hexadecimal lengths, using fixed algorithm-specific lengths except BLAKE3 (variable output sizes permitted by the [CycloneDX schema](https://cyclonedx.org/docs/1.7/json/)). Streebog is recognized only for 1.7. At most 100,000 hash rows per file; invalid hash declarations yield exit 2 in this mode, even on unshared components. Older commands do not validate hash declarations.
+- This compares declarations only. Different platforms, artifact choices and exporter settings may legitimately report different hashes. It computes no hashes of artifacts, verifies no signature or provenance, and treats MD5/SHA-1 as legacy declarations, not strong verification.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -75,7 +102,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence counts. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence counts. It also suppresses individual digest values and algorithms. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

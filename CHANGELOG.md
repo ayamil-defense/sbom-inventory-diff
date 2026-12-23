@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Added opt-in `--hashes` comparison for same-identity/version component hash declarations, with occurrence-preserving evidence variants and coverage counts.
+- Validates algorithm/digest structure and bounded row counts without reading artifacts or external links; normalizes hexadecimal case and ignores entry order.
+- Added synthetic fixtures and tests for same-version drift, missing evidence, duplicate variants, malformed declarations, privacy and existing CLI behavior.
+- Existing inventory, dependency, occurrence and summary-only output remains unchanged unless the new mode is selected.
+
 ## 0.3.0
 
 - Added opt-in exact identity/version occurrence-count drift and CI exit 1 on changed counts.

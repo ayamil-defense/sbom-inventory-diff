@@ -6,12 +6,20 @@ import os
 from pathlib import Path
 import stat
 import sys
+import re
 
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
 MAX_EDGES = 100_000
+MAX_HASHES = 100_000
+HASH_LENGTHS = {'MD5': (32,), 'SHA-1': (40,), 'SHA-256': (64,),
+                'SHA-384': (96,), 'SHA-512': (128,), 'SHA3-256': (64,),
+                'SHA3-384': (96,), 'SHA3-512': (128,), 'BLAKE2b-256': (64,),
+                'BLAKE2b-384': (96,), 'BLAKE2b-512': (128,),
+                'BLAKE3': (32, 40, 64, 96, 128),
+                'Streebog-256': (64,), 'Streebog-512': (128,)}
 
 def unique(pairs):
     result = {}
@@ -160,6 +168,55 @@ def edge_diff(before, after):
     return {'added': ordered(after - before), 'removed': ordered(before - after)}
 
 
+
+def hash_inventory(doc):
+    """Collect declared hash-set variants per exact component identity/version."""
+    result = {}
+    total = 0
+    for row in component_rows(doc):
+        hashes = row.get('hashes', [])
+        if type(hashes) is not list:
+            raise ValueError('invalid component hashes')
+        total += len(hashes)
+        if total > MAX_HASHES:
+            raise ValueError('component hash limit exceeded')
+        pairs = set()
+        for entry in hashes:
+            if type(entry) is not dict or set(entry) != {'alg', 'content'}:
+                raise ValueError('invalid component hash entry')
+            alg, digest = entry['alg'], entry['content']
+            if (type(alg) is not str or alg not in HASH_LENGTHS
+                    or (alg.startswith('Streebog-') and doc['specVersion'] != '1.7')
+                    or type(digest) is not str or len(digest) not in HASH_LENGTHS[alg]
+                    or re.fullmatch('[0-9a-fA-F]+', digest) is None):
+                raise ValueError('invalid component hash algorithm or digest')
+            pairs.add((alg, digest.lower()))
+        result.setdefault(identity(row), Counter())[tuple(sorted(pairs))] += 1
+    return result
+
+
+def hash_diff(before, after):
+    """Compare reported evidence only for identity/version pairs present on both sides."""
+    def variants(counter):
+        return [{'hashes': [{'alg': alg, 'content': digest} for alg, digest in signature],
+                 'count': count}
+                for signature, count in sorted(counter.items())]
+
+    rows = []
+    shared = before.keys() & after.keys()
+    covered = 0
+    for key, version in sorted(shared, key=lambda pair: (pair[0], pair[1] is not None, pair[1] or '')):
+        old, new = before[(key, version)], after[(key, version)]
+        if not any(old) and not any(new):
+            continue
+        covered += 1
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_variants': variants(old), 'after_variants': variants(new)})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'covered_pairs': covered,
+            'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -200,6 +257,8 @@ def summary(report):
         result['dependencies'] = {'counts': report['dependencies']['counts']}
     if 'occurrences' in report:
         result['occurrences'] = {'count': report['occurrences']['count']}
+    if 'hashes' in report:
+        result['hashes'] = {k: report['hashes'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
 
 
@@ -213,8 +272,10 @@ def main(argv=None):
                     help='also compare explicit, resolved CycloneDX dependsOn edges')
     ap.add_argument('--occurrences', action='store_true',
                     help='also compare exact occurrence counts by identity and version')
+    ap.add_argument('--hashes', action='store_true',
+                    help='also compare declared hash evidence for shared identity/version pairs')
     ap.add_argument('--summary-only', action='store_true',
-                    help='omit all component identifiers and versions from the report')
+                    help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
     try:
         before, after = read_document(args.before), read_document(args.after)
@@ -223,6 +284,10 @@ def main(argv=None):
         if args.occurrences:
             report['occurrences'] = occurrence_diff(old, new)
             if report['occurrences']['count']:
+                report['status'] = 'different'
+        if args.hashes:
+            report['hashes'] = hash_diff(hash_inventory(before), hash_inventory(after))
+            if report['hashes']['count']:
                 report['status'] = 'different'
         if args.dependencies:
             changes = edge_diff(dependency_edges(before), dependency_edges(after))
@@ -234,6 +299,8 @@ def main(argv=None):
         reason = 'invalid, too large, unsupported or unreadable SBOM input'
         if args.dependencies:
             reason += '; graph mode also requires valid, resolvable dependency rows'
+        if args.hashes:
+            reason += '; hash mode also requires valid component hash declarations'
         if args.format=='json':
             print(json.dumps({'schema':1,'status':'incomplete','reason':reason}))
         else:
@@ -254,6 +321,9 @@ def main(argv=None):
                 print(f'dependency {key}: {count}')
         if args.occurrences:
             print(f'occurrence changes: {report["occurrences"]["count"]}')
+        if args.hashes:
+            print(f'hash evidence changes: {report["hashes"]["count"]}')
+            print(f'hash coverage: {report["hashes"]["covered_pairs"]}/{report["hashes"]["shared_pairs"]} shared identity/version pairs')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -266,6 +336,10 @@ def main(argv=None):
         if args.occurrences:
             for row in report['occurrences']['changes']:
                 print(f'occurrence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.hashes:
+            print(f'hash coverage: {report["hashes"]["covered_pairs"]}/{report["hashes"]["shared_pairs"]} shared identity/version pairs')
+            for row in report['hashes']['changes']:
+                print(f'hash evidence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1

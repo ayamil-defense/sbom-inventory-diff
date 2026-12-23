@@ -16,3 +16,12 @@ Use the [graph example](../README.md#dependency-review) when inventory alone can
 ## Check reproducibility and share narrowly
 
 Use `--occurrences` if a count change for an otherwise identical component/version is meaningful in your build process. Review unexpected changes against equivalent exporters; counts may vary if nested occurrences are represented differently. Use `--summary-only` for aggregate-only reporting and keep the detailed evidence local. Both options work together and with `--dependencies`. See the [main guide](../README.md#occurrence-counts-and-privacy) for Windows and Linux commands, report limits, and exit codes.
+
+## Review same-version artifact evidence
+
+Run the [hash evidence example](../README.md#hash-evidence-review) with `--hashes` for baseline/candidate comparisons in which the same package version should declare consistent artifact digests. Review `hashes.count`, then examine the affected identity/version pairs and their before/after hash-set variants. In a repeated-component inventory, each count is the number of occurrences with that exact set; a missing declaration is an empty set.
+
+- A common identity/version containing different digest values, newly present/absent declarations, or redistributed hash-set counts warrants build-system investigation. It does not establish compromise.
+- `covered_pairs` counts shared pairs with hash evidence on either side; zero coverage is no evidence, not verified integrity. A pair with partial coverage does not imply all occurrences are covered.
+- Verify actual artifact bytes/provenance independently using trusted release material; do not rely on a matching declared hash alone. Use equivalent generator settings and artifact/platform scope.
+- Combine with `--dependencies --occurrences --summary-only --format json` for an aggregate review suitable for a CI gate. Keep detailed reports private: digests can identify the artifacts in use.
