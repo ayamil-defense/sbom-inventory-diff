@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Added opt-in `--scopes` review for effective declared runtime-scope histograms on shared exact identity/version pairs, including repeated and nested components.
+- Follows CycloneDX's omitted-scope default (`required`); rejects malformed declarations in scope mode and preserves previous default output and statuses.
+- Added count-only privacy reporting, two synthetic examples and ten focused tests for scope drift, default equivalence, duplicates, bounded inputs, exit codes and combined modes.
+
 ## 0.4.0
 
 - Added opt-in `--hashes` comparison for same-identity/version component hash declarations, with occurrence-preserving evidence variants and coverage counts.

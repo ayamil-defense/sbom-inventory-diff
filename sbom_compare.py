@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -217,6 +217,33 @@ def hash_diff(before, after):
             'changes': rows}
 
 
+SCOPES = ('required', 'optional', 'excluded')
+
+
+def scope_inventory(doc):
+    """Count effective declared scopes per exact component identity/version."""
+    result = {}
+    for row in component_rows(doc):
+        scope = row.get('scope', 'required')
+        if type(scope) is not str or scope not in SCOPES:
+            raise ValueError('invalid component scope')
+        result.setdefault(identity(row), Counter())[scope] += 1
+    return result
+
+
+def scope_diff(before, after):
+    """Compare scope histograms only for pairs that occur in both inventories."""
+    rows = []
+    shared = before.keys() & after.keys()
+    for key, version in sorted(shared, key=lambda pair: (pair[0], pair[1] is not None, pair[1] or '')):
+        old, new = before[(key, version)], after[(key, version)]
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_scopes': {scope: old[scope] for scope in SCOPES},
+                         'after_scopes': {scope: new[scope] for scope in SCOPES}})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -259,6 +286,8 @@ def summary(report):
         result['occurrences'] = {'count': report['occurrences']['count']}
     if 'hashes' in report:
         result['hashes'] = {k: report['hashes'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
+    if 'scopes' in report:
+        result['scopes'] = {k: report['scopes'][k] for k in ('count', 'shared_pairs')}
     return result
 
 
@@ -274,6 +303,8 @@ def main(argv=None):
                     help='also compare exact occurrence counts by identity and version')
     ap.add_argument('--hashes', action='store_true',
                     help='also compare declared hash evidence for shared identity/version pairs')
+    ap.add_argument('--scopes', action='store_true',
+                    help='also compare effective declared component scope counts for shared pairs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -289,6 +320,10 @@ def main(argv=None):
             report['hashes'] = hash_diff(hash_inventory(before), hash_inventory(after))
             if report['hashes']['count']:
                 report['status'] = 'different'
+        if args.scopes:
+            report['scopes'] = scope_diff(scope_inventory(before), scope_inventory(after))
+            if report['scopes']['count']:
+                report['status'] = 'different'
         if args.dependencies:
             changes = edge_diff(dependency_edges(before), dependency_edges(after))
             report['dependencies'] = {'counts': {k: len(v) for k, v in changes.items()},
@@ -301,6 +336,8 @@ def main(argv=None):
             reason += '; graph mode also requires valid, resolvable dependency rows'
         if args.hashes:
             reason += '; hash mode also requires valid component hash declarations'
+        if args.scopes:
+            reason += '; scope mode also requires valid component scope declarations'
         if args.format=='json':
             print(json.dumps({'schema':1,'status':'incomplete','reason':reason}))
         else:
@@ -324,6 +361,8 @@ def main(argv=None):
         if args.hashes:
             print(f'hash evidence changes: {report["hashes"]["count"]}')
             print(f'hash coverage: {report["hashes"]["covered_pairs"]}/{report["hashes"]["shared_pairs"]} shared identity/version pairs')
+        if args.scopes:
+            print(f'scope changes: {report["scopes"]["count"]}/{report["scopes"]["shared_pairs"]} shared identity/version pairs')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -340,6 +379,10 @@ def main(argv=None):
             print(f'hash coverage: {report["hashes"]["covered_pairs"]}/{report["hashes"]["shared_pairs"]} shared identity/version pairs')
             for row in report['hashes']['changes']:
                 print(f'hash evidence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.scopes:
+            print(f'scope changes: {report["scopes"]["count"]}/{report["scopes"]["shared_pairs"]} shared identity/version pairs')
+            for row in report['scopes']['changes']:
+                print(f'scope changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1

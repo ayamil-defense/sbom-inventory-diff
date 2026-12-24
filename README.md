@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.4.0 · Python standard library · Offline**
+**Ayamil Defense · v0.5.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -88,6 +88,34 @@ The fields count changed exact identity/version pairs, pairs found in both docum
 - Validates exact algorithm names and hexadecimal lengths, using fixed algorithm-specific lengths except BLAKE3 (variable output sizes permitted by the [CycloneDX schema](https://cyclonedx.org/docs/1.7/json/)). Streebog is recognized only for 1.7. At most 100,000 hash rows per file; invalid hash declarations yield exit 2 in this mode, even on unshared components. Older commands do not validate hash declarations.
 - This compares declarations only. Different platforms, artifact choices and exporter settings may legitimately report different hashes. It computes no hashes of artifacts, verifies no signature or provenance, and treats MD5/SHA-1 as legacy declarations, not strong verification.
 
+## Component scope review
+
+Use `--scopes` to compare the BOM's declared runtime role for each unchanged identity/version pair. For example, a library previously listed as test-only (`excluded`) may now be declared `required`, even though its version and the direct dependency graph remained unchanged. That change deserves review before a release.
+
+Linux / macOS:
+
+    python3 sbom_compare.py examples/scopes-before.json examples/scopes-after.json --scopes --format json
+    python3 sbom_compare.py baseline.json candidate.json --scopes --summary-only
+
+Windows PowerShell:
+
+    py -3 sbom_compare.py examples/scopes-before.json examples/scopes-after.json --scopes --format json
+    $LASTEXITCODE
+
+The synthetic example reports one changed shared pair, zero ordinary inventory changes and exit 1. Without `--scopes` the same pair matches, preserving existing commands.
+
+| Effective scope | Meaning of the declaration |
+| --- | --- |
+| required | Runtime-required component; also the default when the field is omitted. |
+| optional | Component declared optional for runtime. |
+| excluded | Component documented for non-runtime purposes. |
+
+The accepted values and default follow the official CycloneDX JSON schemas [1.4](https://cyclonedx.org/schema/bom-1.4.schema.json), [1.5](https://cyclonedx.org/schema/bom-1.5.schema.json), [1.6](https://cyclonedx.org/schema/bom-1.6.schema.json) and [1.7](https://cyclonedx.org/schema/bom-1.7.schema.json). Explicit null, incorrect case, unknown values and other non-string declarations return exit 2 when this mode is enabled, including on components present on only one side.
+
+The JSON `scopes` object contains `count` (changed shared identity/version pairs), `shared_pairs` (total exact pairs present on both sides) and `changes` with each pair's identity, version and three before/after scope counts. In `--summary-only`, only the first two aggregate counts are included. Missing scope and explicit `required` compare equal; reordered components are also equivalent. Repeated components are counted rather than merged, so a changed scope distribution (including count changes in the same scope) is visible. Totals overlap with `--occurrences`; don't add them together.
+
+This additional comparison covers top-level and nested components under the normal bounded input rules. Root application metadata, service records and pairs whose versions do not overlap are excluded; additions, removals and version-set changes still appear in the ordinary inventory report. Zero shared pairs means no like-for-like scope comparison is possible. The tool reports declarations, not actual installation state or runtime reachability. Confirm any unexpected scope change with the approved build system; a match is not proof of deployment behavior.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -102,7 +130,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence counts. It also suppresses individual digest values and algorithms. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

@@ -25,3 +25,7 @@ Run the [hash evidence example](../README.md#hash-evidence-review) with `--hashe
 - `covered_pairs` counts shared pairs with hash evidence on either side; zero coverage is no evidence, not verified integrity. A pair with partial coverage does not imply all occurrences are covered.
 - Verify actual artifact bytes/provenance independently using trusted release material; do not rely on a matching declared hash alone. Use equivalent generator settings and artifact/platform scope.
 - Combine with `--dependencies --occurrences --summary-only --format json` for an aggregate review suitable for a CI gate. Keep detailed reports private: digests can identify the artifacts in use.
+
+## Review declared runtime scope
+
+Use the [scope example](../README.md#component-scope-review) to detect changes in how the BOM categorizes unchanged packages. An identity/version shifting from excluded or optional to required is a signal for build review, not evidence that it became reachable. Confirm the exporter's scope inputs and the actual deployment configuration. Missing scope is treated as required under the CycloneDX default; repeated components retain three per-scope counts. Scope count changes may overlap with `--occurrences`; do not add metrics from the two modes. The additional mode compares only shared exact pairs, not newly added or removed versions, and excludes application metadata and services. Exit 2 means the selected comparison is incomplete; do not treat it as a match. Use `--scopes --summary-only` to report only aggregate changed and shared-pair counts.
