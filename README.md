@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.5.0 · Python standard library · Offline**
+**Ayamil Defense · v0.6.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -116,6 +116,24 @@ The JSON `scopes` object contains `count` (changed shared identity/version pairs
 
 This additional comparison covers top-level and nested components under the normal bounded input rules. Root application metadata, service records and pairs whose versions do not overlap are excluded; additions, removals and version-set changes still appear in the ordinary inventory report. Zero shared pairs means no like-for-like scope comparison is possible. The tool reports declarations, not actual installation state or runtime reachability. Confirm any unexpected scope change with the approved build system; a match is not proof of deployment behavior.
 
+## Supplier declaration review
+
+Use `--suppliers` to flag changes in the declared supplier names of otherwise unchanged component identity/version pairs:
+
+```sh
+python3 sbom_compare.py examples/suppliers-before.json examples/suppliers-after.json --suppliers --format json
+```
+
+```powershell
+py -3 sbom_compare.py examples/suppliers-before.json examples/suppliers-after.json --suppliers --summary-only
+```
+
+The synthetic comparison exits 1 because the declared name changed; without the flag it exits 0. A malformed supplier object or invalid declared name exits 2 in the selected mode. Names are compared exactly, with no case or alias normalization. Omitted supplier or name means **unattributed** (`null` in detailed JSON); it is not evidence that a supplier is absent.
+
+The `suppliers` report shows `count` (changed pairs), `shared_pairs` (pairs present in both files), `covered_pairs` (shared pairs with at least one named supplier in either file), and `changes` (the before/after name counts for each affected pair). Repeated and nested occurrences count separately. Root metadata, services, supplier contacts and URLs are not compared. With `--summary-only`, only the three aggregate counts are included.
+
+This flags changes in **reported names**, not verified supplier identity, corporate ownership, artifact provenance, or authenticity. Changes in exporter metadata or spelling can produce differences. Counts can overlap with occurrence changes and should not be summed.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -130,7 +148,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

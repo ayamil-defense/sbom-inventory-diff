@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Add opt-in supplier-name drift, coverage counts and before/after occurrence counts for shared identity/version pairs.
+- Omit supplier names in summary mode; ignore contact and URL fields and preserve default CLI output.
+- Add synthetic examples and eight regression tests for provider switches, attribution gaps, privacy and malformed declarations.
+
 ## 0.5.0
 
 - Added opt-in `--scopes` review for effective declared runtime-scope histograms on shared exact identity/version pairs, including repeated and nested components.

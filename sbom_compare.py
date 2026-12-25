@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -244,6 +244,39 @@ def scope_diff(before, after):
     return {'count': len(rows), 'shared_pairs': len(shared), 'changes': rows}
 
 
+def supplier_inventory(doc):
+    """Collect declared supplier names; never read contact data or URLs."""
+    result = {}
+    for row in component_rows(doc):
+        supplier = row.get('supplier', {})
+        if type(supplier) is not dict:
+            raise ValueError('invalid component supplier')
+        name = field(supplier, 'name')
+        result.setdefault(identity(row), Counter())[name] += 1
+    return result
+
+
+def supplier_diff(before, after):
+    """Show same-version supplier changes without inventing a supplier identity."""
+    def names(counts):
+        return [{'name': name, 'count': count}
+                for name, count in sorted(counts.items(),
+                                          key=lambda item: (item[0] is not None, item[0] or ''))]
+
+    shared = before.keys() & after.keys()
+    rows, covered = [], 0
+    for key, version in sorted(shared, key=lambda pair: (pair[0], pair[1] is not None, pair[1] or '')):
+        old, new = before[key, version], after[key, version]
+        if not (any(name is not None for name in old) or any(name is not None for name in new)):
+            continue
+        covered += 1
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_suppliers': names(old), 'after_suppliers': names(new)})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'covered_pairs': covered,
+            'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -288,6 +321,8 @@ def summary(report):
         result['hashes'] = {k: report['hashes'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'scopes' in report:
         result['scopes'] = {k: report['scopes'][k] for k in ('count', 'shared_pairs')}
+    if 'suppliers' in report:
+        result['suppliers'] = {k: report['suppliers'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
 
 
@@ -305,6 +340,8 @@ def main(argv=None):
                     help='also compare declared hash evidence for shared identity/version pairs')
     ap.add_argument('--scopes', action='store_true',
                     help='also compare effective declared component scope counts for shared pairs')
+    ap.add_argument('--suppliers', action='store_true',
+                    help='also compare declared component supplier names for shared pairs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -324,6 +361,10 @@ def main(argv=None):
             report['scopes'] = scope_diff(scope_inventory(before), scope_inventory(after))
             if report['scopes']['count']:
                 report['status'] = 'different'
+        if args.suppliers:
+            report['suppliers'] = supplier_diff(supplier_inventory(before), supplier_inventory(after))
+            if report['suppliers']['count']:
+                report['status'] = 'different'
         if args.dependencies:
             changes = edge_diff(dependency_edges(before), dependency_edges(after))
             report['dependencies'] = {'counts': {k: len(v) for k, v in changes.items()},
@@ -338,6 +379,8 @@ def main(argv=None):
             reason += '; hash mode also requires valid component hash declarations'
         if args.scopes:
             reason += '; scope mode also requires valid component scope declarations'
+        if args.suppliers:
+            reason += '; supplier mode also requires valid declared supplier names'
         if args.format=='json':
             print(json.dumps({'schema':1,'status':'incomplete','reason':reason}))
         else:
@@ -363,6 +406,8 @@ def main(argv=None):
             print(f'hash coverage: {report["hashes"]["covered_pairs"]}/{report["hashes"]["shared_pairs"]} shared identity/version pairs')
         if args.scopes:
             print(f'scope changes: {report["scopes"]["count"]}/{report["scopes"]["shared_pairs"]} shared identity/version pairs')
+        if args.suppliers:
+            print(f'supplier changes: {report["suppliers"]["count"]}/{report["suppliers"]["covered_pairs"]} covered shared identity/version pairs')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -383,6 +428,10 @@ def main(argv=None):
             print(f'scope changes: {report["scopes"]["count"]}/{report["scopes"]["shared_pairs"]} shared identity/version pairs')
             for row in report['scopes']['changes']:
                 print(f'scope changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.suppliers:
+            print(f'supplier coverage: {report["suppliers"]["covered_pairs"]}/{report["suppliers"]["shared_pairs"]} shared identity/version pairs')
+            for row in report['suppliers']['changes']:
+                print(f'supplier changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1
