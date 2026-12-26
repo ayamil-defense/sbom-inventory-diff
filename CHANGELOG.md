@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Add opt-in direct component containment drift with top-level promotion, reparenting and repeated edge counts.
+- Keep containment separate from explicit dependency edges; preserve default CLI behavior and counts-only privacy output.
+- Add two synthetic examples and eight regression tests covering nesting, depth and count limits, deterministic grouping, and privacy.
+
 ## 0.6.0
 
 - Add opt-in supplier-name drift, coverage counts and before/after occurrence counts for shared identity/version pairs.

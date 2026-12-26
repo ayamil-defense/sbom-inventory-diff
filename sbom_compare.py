@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.6.0'
+VERSION = '0.7.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -74,14 +74,14 @@ def identity(row):
         raise ValueError('invalid package URL structure')
     return ('purl',base+query+qualifiers+frag+fragment), version or (embedded if at else None)
 
-def component_rows(doc):
+def component_rows(doc, *, with_parent=False):
     entries = doc.get('components',[])
     if type(entries) is not list:
         raise ValueError('components must be an array')
-    stack = [(iter(entries),1)]
+    stack = [(iter(entries),1,None)]
     total = 0
     while stack:
-        iterator, depth = stack[-1]
+        iterator, depth, parent = stack[-1]
         try:
             row = next(iterator)
         except StopIteration:
@@ -90,12 +90,12 @@ def component_rows(doc):
         total += 1
         if total>MAX_COMPONENTS or depth>MAX_DEPTH or type(row) is not dict:
             raise ValueError('invalid component or component limit exceeded')
-        yield row
+        yield (parent, row) if with_parent else row
         children = row.get('components',[])
         if type(children) is not list:
             raise ValueError('nested components must be an array')
         if children:
-            stack.append((iter(children),depth+1))
+            stack.append((iter(children),depth+1,row if with_parent else None))
 def inventory(doc):
     counts = Counter(identity(row) for row in component_rows(doc))
     result = {}
@@ -167,6 +167,33 @@ def edge_diff(before, after):
 
     return {'added': ordered(after - before), 'removed': ordered(before - after)}
 
+
+
+def containment_inventory(doc):
+    """Count direct nesting declarations, not executable dependency edges."""
+    return Counter((identity(parent) if parent is not None else None, identity(row))
+                   for parent, row in component_rows(doc, with_parent=True))
+
+
+def containment_diff(before, after):
+    def serial(node):
+        if node is None:
+            return None
+        key, version = node
+        return {'identity': list(key), 'version': version}
+
+    changes = {'added': [], 'removed': [], 'count_changed': []}
+    for parent, child in before.keys() | after.keys():
+        old, new = before[parent, child], after[parent, child]
+        if old == new:
+            continue
+        bucket = 'added' if not old else 'removed' if not new else 'count_changed'
+        changes[bucket].append({'parent': serial(parent), 'child': serial(child),
+                                'before_count': old, 'after_count': new})
+    for rows in changes.values():
+        rows.sort(key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=True))
+    return {'counts': {key: len(rows) for key, rows in changes.items()},
+            'changes': changes}
 
 
 def hash_inventory(doc):
@@ -321,6 +348,8 @@ def summary(report):
         result['hashes'] = {k: report['hashes'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'scopes' in report:
         result['scopes'] = {k: report['scopes'][k] for k in ('count', 'shared_pairs')}
+    if 'containment' in report:
+        result['containment'] = {'counts': report['containment']['counts']}
     if 'suppliers' in report:
         result['suppliers'] = {k: report['suppliers'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
@@ -342,6 +371,8 @@ def main(argv=None):
                     help='also compare effective declared component scope counts for shared pairs')
     ap.add_argument('--suppliers', action='store_true',
                     help='also compare declared component supplier names for shared pairs')
+    ap.add_argument('--containment', action='store_true',
+                    help='also compare direct component nesting and top-level occurrence counts')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -364,6 +395,10 @@ def main(argv=None):
         if args.suppliers:
             report['suppliers'] = supplier_diff(supplier_inventory(before), supplier_inventory(after))
             if report['suppliers']['count']:
+                report['status'] = 'different'
+        if args.containment:
+            report['containment'] = containment_diff(containment_inventory(before), containment_inventory(after))
+            if any(report['containment']['counts'].values()):
                 report['status'] = 'different'
         if args.dependencies:
             changes = edge_diff(dependency_edges(before), dependency_edges(after))
@@ -399,6 +434,9 @@ def main(argv=None):
         if args.dependencies:
             for key, count in report['dependencies']['counts'].items():
                 print(f'dependency {key}: {count}')
+        if args.containment:
+            for key, count in report['containment']['counts'].items():
+                print(f'containment {key}: {count}')
         if args.occurrences:
             print(f'occurrence changes: {report["occurrences"]["count"]}')
         if args.hashes:
@@ -417,6 +455,10 @@ def main(argv=None):
             for bucket, edges in report['dependencies']['changes'].items():
                 for edge in edges:
                     print(f'dependency {bucket}: {json.dumps(edge, sort_keys=True, ensure_ascii=True)}')
+        if args.containment:
+            for bucket, rows in report['containment']['changes'].items():
+                for row in rows:
+                    print(f'containment {bucket}: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         if args.occurrences:
             for row in report['occurrences']['changes']:
                 print(f'occurrence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')

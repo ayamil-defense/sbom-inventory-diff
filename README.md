@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.6.0 · Python standard library · Offline**
+**Ayamil Defense · v0.7.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -134,6 +134,22 @@ The `suppliers` report shows `count` (changed pairs), `shared_pairs` (pairs pres
 
 This flags changes in **reported names**, not verified supplier identity, corporate ownership, artifact provenance, or authenticity. Changes in exporter metadata or spelling can produce differences. Counts can overlap with occurrence changes and should not be summed.
 
+## Containment review
+
+Use `--containment` to examine direct nesting in the component inventory. A component can move between declared containers without changing its own version or any explicit dependency edge. This can indicate an exporter or packaging change worth reviewing.
+
+```sh
+python3 sbom_compare.py examples/containment-before.json examples/containment-after.json --containment --format json
+```
+
+```powershell
+py -3 sbom_compare.py examples/containment-before.json examples/containment-after.json --containment --summary-only
+```
+
+The synthetic pair has unchanged ordinary inventory but exit 1 in containment mode: one added and one removed relationship. Without the option it exits 0. The `containment` report has `counts` and `changes`, each grouped into `added`, `removed`, and `count_changed`. Detailed rows show exact parent and child identities/versions, and before/after occurrence counts. A `null` parent means a top-level occurrence, not an application identity. Summary mode omits the rows.
+
+Only the declared `components` tree is compared, with the normal component count and depth limits. The tool does not follow references, infer transitive containment, compare root metadata or services, or identify individual repeated instances of the same parent identity/version. Their direct edges are aggregated. A version change can also produce relationship additions/removals; counts overlap with other modes and should not be summed. A declaration is not proof of physical packaging or dependency reachability. Use `--dependencies` separately for explicit dependency evidence.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -148,7 +164,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 
