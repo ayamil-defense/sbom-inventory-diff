@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Add opt-in declared license ID/name/expression label-set drift; compare shared identity/version pairs with occurrence counts and coverage.
+- Reject malformed label shapes and bound declaration counts; ignore auxiliary license text and URLs, without resolving or interpreting expressions.
+- Preserve default comparison behavior; add summary-only counts, two synthetic fixtures and eight focused regression tests.
+
 ## 0.7.0
 
 - Add opt-in direct component containment drift with top-level promotion, reparenting and repeated edge counts.

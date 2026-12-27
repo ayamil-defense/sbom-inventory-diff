@@ -37,3 +37,7 @@ Run the [synthetic supplier comparison](../README.md#supplier-declaration-review
 ## Review direct containment declarations
 
 Use [containment examples](../README.md#containment-review) to detect declared package moves or changed child counts. A null parent represents the top-level component array. This is not a dependency graph, and duplicate parent identities/versions are aggregated rather than instance-tracked. Verify packaging/exporter settings separately; use `--containment --summary-only` if the relationships would disclose internal package structure. Version changes may also create added or removed relationships, so avoid summing categories across modes.
+
+## Review declared license labels
+
+Use the [license declaration fixture](../README.md#license-declaration-review) to detect exact ID, name and expression label-set changes for unchanged component identity/version pairs. This is metadata drift evidence, not a compliance check. Auxiliary license text and URLs are ignored. Check coverage and distinguish a missing label from a declared label; repeated components retain counts by exact label set. For private reporting use `--licenses --summary-only`; never infer legal rights or obligations from a match.

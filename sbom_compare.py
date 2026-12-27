@@ -8,12 +8,13 @@ import stat
 import sys
 import re
 
-VERSION = '0.7.0'
+VERSION = '0.8.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
 MAX_EDGES = 100_000
 MAX_HASHES = 100_000
+MAX_LICENSES = 100_000
 HASH_LENGTHS = {'MD5': (32,), 'SHA-1': (40,), 'SHA-256': (64,),
                 'SHA-384': (96,), 'SHA-512': (128,), 'SHA3-256': (64,),
                 'SHA3-384': (96,), 'SHA3-512': (128,), 'BLAKE2b-256': (64,),
@@ -304,6 +305,52 @@ def supplier_diff(before, after):
             'changes': rows}
 
 
+def license_inventory(doc):
+    """Collect exact declared ID/name/expression sets, not license text or URLs."""
+    result = {}
+    total = 0
+    for row in component_rows(doc):
+        choices = row.get('licenses', [])
+        if type(choices) is not list:
+            raise ValueError('invalid component licenses')
+        total += len(choices)
+        if total > MAX_LICENSES:
+            raise ValueError('license declaration limit exceeded')
+        labels = set()
+        for choice in choices:
+            if type(choice) is not dict or (('license' in choice) == ('expression' in choice)):
+                raise ValueError('invalid license choice')
+            if 'expression' in choice:
+                labels.add(('expression', field(choice, 'expression', True)))
+            else:
+                license_row = choice['license']
+                if type(license_row) is not dict or (('id' in license_row) == ('name' in license_row)):
+                    raise ValueError('invalid license declaration')
+                kind = 'id' if 'id' in license_row else 'name'
+                labels.add((kind, field(license_row, kind, True)))
+        result.setdefault(identity(row), Counter())[tuple(sorted(labels))] += 1
+    return result
+
+
+def license_diff(before, after):
+    def variants(counts):
+        return [{'declarations': [{'kind': kind, 'value': value} for kind, value in signature],
+                 'count': count} for signature, count in sorted(counts.items())]
+
+    shared = before.keys() & after.keys()
+    rows, covered = [], 0
+    for key, version in sorted(shared, key=lambda p: (p[0], p[1] is not None, p[1] or '')):
+        old, new = before[key, version], after[key, version]
+        if not any(old) and not any(new):
+            continue
+        covered += 1
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_variants': variants(old), 'after_variants': variants(new)})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'covered_pairs': covered,
+            'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -350,6 +397,8 @@ def summary(report):
         result['scopes'] = {k: report['scopes'][k] for k in ('count', 'shared_pairs')}
     if 'containment' in report:
         result['containment'] = {'counts': report['containment']['counts']}
+    if 'licenses' in report:
+        result['licenses'] = {k: report['licenses'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'suppliers' in report:
         result['suppliers'] = {k: report['suppliers'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
@@ -373,6 +422,8 @@ def main(argv=None):
                     help='also compare declared component supplier names for shared pairs')
     ap.add_argument('--containment', action='store_true',
                     help='also compare direct component nesting and top-level occurrence counts')
+    ap.add_argument('--licenses', action='store_true',
+                    help='also compare declared license ID, name and expression evidence for shared pairs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -396,6 +447,10 @@ def main(argv=None):
             report['suppliers'] = supplier_diff(supplier_inventory(before), supplier_inventory(after))
             if report['suppliers']['count']:
                 report['status'] = 'different'
+        if args.licenses:
+            report['licenses'] = license_diff(license_inventory(before), license_inventory(after))
+            if report['licenses']['count']:
+                report['status'] = 'different'
         if args.containment:
             report['containment'] = containment_diff(containment_inventory(before), containment_inventory(after))
             if any(report['containment']['counts'].values()):
@@ -416,6 +471,8 @@ def main(argv=None):
             reason += '; scope mode also requires valid component scope declarations'
         if args.suppliers:
             reason += '; supplier mode also requires valid declared supplier names'
+        if args.licenses:
+            reason += '; license mode also requires valid label declarations'
         if args.format=='json':
             print(json.dumps({'schema':1,'status':'incomplete','reason':reason}))
         else:
@@ -446,6 +503,8 @@ def main(argv=None):
             print(f'scope changes: {report["scopes"]["count"]}/{report["scopes"]["shared_pairs"]} shared identity/version pairs')
         if args.suppliers:
             print(f'supplier changes: {report["suppliers"]["count"]}/{report["suppliers"]["covered_pairs"]} covered shared identity/version pairs')
+        if args.licenses:
+            print(f'license declaration changes: {report["licenses"]["count"]}/{report["licenses"]["covered_pairs"]} covered shared identity/version pairs')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -474,6 +533,10 @@ def main(argv=None):
             print(f'supplier coverage: {report["suppliers"]["covered_pairs"]}/{report["suppliers"]["shared_pairs"]} shared identity/version pairs')
             for row in report['suppliers']['changes']:
                 print(f'supplier changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.licenses:
+            print(f'license coverage: {report["licenses"]["covered_pairs"]}/{report["licenses"]["shared_pairs"]} shared identity/version pairs')
+            for row in report['licenses']['changes']:
+                print(f'license declaration changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1

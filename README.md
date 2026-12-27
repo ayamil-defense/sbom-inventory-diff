@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.7.0 · Python standard library · Offline**
+**Ayamil Defense · v0.8.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -42,7 +42,7 @@ The included example adds the fresh adapter, removes the retired adapter and cha
 - Inputs: CycloneDX JSON 1.4 through 1.7; up to 16 MiB each, 50,000 components and 32 nested levels. Reject nonregular input and final symbolic links identified by the local OS. Parent directory links are not checked.
 
 > [!IMPORTANT]
-> A match is not an authenticity claim or a security attestation. This tool does not validate the full CycloneDX schema, canonicalize ecosystem-specific package URLs, verify artifact bytes or signatures, compare licenses, infer missing dependency edges, or look up vulnerabilities. Review report contents before sharing: inventory identifiers may be internal.
+> A match is not an authenticity claim or a security attestation. This tool does not validate the full CycloneDX schema, canonicalize ecosystem-specific package URLs, verify artifact bytes or signatures, evaluate license validity, obligations or compliance, infer missing dependency edges, or look up vulnerabilities. Review report contents before sharing: inventory identifiers may be internal.
 
 ## Dependency review
 
@@ -150,6 +150,26 @@ The synthetic pair has unchanged ordinary inventory but exit 1 in containment mo
 
 Only the declared `components` tree is compared, with the normal component count and depth limits. The tool does not follow references, infer transitive containment, compare root metadata or services, or identify individual repeated instances of the same parent identity/version. Their direct edges are aggregated. A version change can also produce relationship additions/removals; counts overlap with other modes and should not be summed. A declaration is not proof of physical packaging or dependency reachability. Use `--dependencies` separately for explicit dependency evidence.
 
+## License declaration review
+
+Use `--licenses` to flag differences in declared license evidence for shared exact component identity/version pairs, even when the ordinary inventory matches:
+
+```sh
+python3 sbom_compare.py examples/licenses-before.json examples/licenses-after.json --licenses --format json
+```
+
+```powershell
+py -3 sbom_compare.py examples/licenses-before.json examples/licenses-after.json --licenses --summary-only
+```
+
+The fixture changes an individual license ID into an expression. Exit 1 reports the declaration change; without the flag exit 0 reports matching inventories. Malformed selected declaration labels or an excessive declaration count yield exit 2.
+
+The mode compares exact labels classified as `id`, `name`, or `expression`; it does not interpret, normalize, resolve or validate SPDX IDs or expressions against a catalog. Each component occurrence contributes one set of labels. Entry order and repeated exact labels within an occurrence are ignored. A missing or empty declaration contributes an empty set and is not evidence of absence of licensing obligations. Auxiliary statement text, URLs, evidence metadata, and attribution/acknowledgement fields are ignored. No references are dereferenced.
+
+The `licenses` object contains `count` (changed pairs), `shared_pairs` (total pairs on both sides), `covered_pairs` (shared pairs with declarations on either side), and `changes` with counts of each exact before/after label-set variant. Summary output retains the three aggregate counts only. This comparison covers nested and repeated components, up to 100,000 declaration entries per input in the existing byte/depth limits, with labels bounded to 1,024 characters. It excludes root application metadata, services and nonshared versions. Counts may overlap with occurrence differences; do not sum them.
+
+A label match does not establish license validity, actual rights, obligations, or compliance. Review unexpectedly changed declarations against your trusted build and approved license evidence.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -164,7 +184,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 
