@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.8.0 · Python standard library · Offline**
+**Ayamil Defense · v0.9.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -170,6 +170,24 @@ The `licenses` object contains `count` (changed pairs), `shared_pairs` (total pa
 
 A label match does not establish license validity, actual rights, obligations, or compliance. Review unexpectedly changed declarations against your trusted build and approved license evidence.
 
+## External-reference type review
+
+Use `--reference-types` to flag changes in the kinds and counts of external references declared for otherwise unchanged component identity/version pairs. For example, a candidate inventory may stop declaring documentation or build evidence that the baseline declared.
+
+```sh
+python3 sbom_compare.py examples/reference-types-before.json examples/reference-types-after.json --reference-types --format json
+```
+
+```powershell
+py -3 sbom_compare.py examples/reference-types-before.json examples/reference-types-after.json --reference-types --summary-only
+```
+
+The synthetic fixture loses one documentation reference declaration while retaining the same component version. It exits 1 in reference-type mode and 0 by default. A malformed array, entry, or missing/invalid type label yields exit 2 when the mode is selected.
+
+Each occurrence contributes a histogram of exact case-sensitive type labels. Ordering is ignored, repeated labels count separately, and missing or empty declarations produce an empty histogram. The `reference_types` report includes `count`, `shared_pairs`, `covered_pairs` (shared pairs with any declared reference type on either side), and before/after histogram variants with occurrence counts. Summary-only mode retains just those three aggregate counts. Coverage is bounded by existing byte/component/depth limits plus a maximum of 100,000 reference entries per input and 1,024 characters per type label.
+
+This is intentionally a **declared-type-only** comparison. It ignores reference URLs, comments, hashes and other fields, does not validate labels against an enumeration, does not test resource availability or evidence validity, and never retrieves links or inspects their contents. A URL-only change is not detected. Nested components are included; root application metadata, services and unmatched versions are excluded. A matching report does not establish authenticity or provenance. Use equivalent exporter settings, confirm actual evidence separately using trusted material, and do not add counts across overlapping modes.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -184,7 +202,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license/reference-type counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

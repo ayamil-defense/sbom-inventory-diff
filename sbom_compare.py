@@ -8,13 +8,14 @@ import stat
 import sys
 import re
 
-VERSION = '0.8.0'
+VERSION = '0.9.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
 MAX_EDGES = 100_000
 MAX_HASHES = 100_000
 MAX_LICENSES = 100_000
+MAX_REFERENCES = 100_000
 HASH_LENGTHS = {'MD5': (32,), 'SHA-1': (40,), 'SHA-256': (64,),
                 'SHA-384': (96,), 'SHA-512': (128,), 'SHA3-256': (64,),
                 'SHA3-384': (96,), 'SHA3-512': (128,), 'BLAKE2b-256': (64,),
@@ -351,6 +352,44 @@ def license_diff(before, after):
             'changes': rows}
 
 
+def reference_type_inventory(doc):
+    """Count declared external-reference types, ignoring URLs and all other fields."""
+    result, total = {}, 0
+    for row in component_rows(doc):
+        references = row.get('externalReferences', [])
+        if type(references) is not list:
+            raise ValueError('invalid component external references')
+        total += len(references)
+        if total > MAX_REFERENCES:
+            raise ValueError('external reference count limit exceeded')
+        types = Counter()
+        for ref in references:
+            if type(ref) is not dict:
+                raise ValueError('invalid external reference declaration')
+            types[field(ref, 'type', True)] += 1
+        result.setdefault(identity(row), Counter())[tuple(sorted(types.items()))] += 1
+    return result
+
+
+def reference_type_diff(before, after):
+    def variants(counts):
+        return [{'types': [{'type': kind, 'count': count} for kind, count in signature],
+                 'occurrences': occurrences} for signature, occurrences in sorted(counts.items())]
+
+    shared = before.keys() & after.keys()
+    rows, covered = [], 0
+    for key, version in sorted(shared, key=lambda p: (p[0], p[1] is not None, p[1] or '')):
+        old, new = before[key, version], after[key, version]
+        if not any(old) and not any(new):
+            continue
+        covered += 1
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_variants': variants(old), 'after_variants': variants(new)})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'covered_pairs': covered,
+            'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -399,6 +438,8 @@ def summary(report):
         result['containment'] = {'counts': report['containment']['counts']}
     if 'licenses' in report:
         result['licenses'] = {k: report['licenses'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
+    if 'reference_types' in report:
+        result['reference_types'] = {k: report['reference_types'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'suppliers' in report:
         result['suppliers'] = {k: report['suppliers'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
@@ -424,6 +465,8 @@ def main(argv=None):
                     help='also compare direct component nesting and top-level occurrence counts')
     ap.add_argument('--licenses', action='store_true',
                     help='also compare declared license ID, name and expression evidence for shared pairs')
+    ap.add_argument('--reference-types', action='store_true',
+                    help='also compare declared external-reference type counts for shared pairs, not URLs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -451,6 +494,10 @@ def main(argv=None):
             report['licenses'] = license_diff(license_inventory(before), license_inventory(after))
             if report['licenses']['count']:
                 report['status'] = 'different'
+        if args.reference_types:
+            report['reference_types'] = reference_type_diff(reference_type_inventory(before), reference_type_inventory(after))
+            if report['reference_types']['count']:
+                report['status'] = 'different'
         if args.containment:
             report['containment'] = containment_diff(containment_inventory(before), containment_inventory(after))
             if any(report['containment']['counts'].values()):
@@ -473,6 +520,8 @@ def main(argv=None):
             reason += '; supplier mode also requires valid declared supplier names'
         if args.licenses:
             reason += '; license mode also requires valid label declarations'
+        if args.reference_types:
+            reason += '; reference-type mode also requires valid declared reference type labels'
         if args.format=='json':
             print(json.dumps({'schema':1,'status':'incomplete','reason':reason}))
         else:
@@ -505,6 +554,8 @@ def main(argv=None):
             print(f'supplier changes: {report["suppliers"]["count"]}/{report["suppliers"]["covered_pairs"]} covered shared identity/version pairs')
         if args.licenses:
             print(f'license declaration changes: {report["licenses"]["count"]}/{report["licenses"]["covered_pairs"]} covered shared identity/version pairs')
+        if args.reference_types:
+            print(f'reference type changes: {report["reference_types"]["count"]}/{report["reference_types"]["covered_pairs"]} covered shared identity/version pairs')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -537,6 +588,10 @@ def main(argv=None):
             print(f'license coverage: {report["licenses"]["covered_pairs"]}/{report["licenses"]["shared_pairs"]} shared identity/version pairs')
             for row in report['licenses']['changes']:
                 print(f'license declaration changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.reference_types:
+            print(f'reference type coverage: {report["reference_types"]["covered_pairs"]}/{report["reference_types"]["shared_pairs"]} shared identity/version pairs')
+            for row in report['reference_types']['changes']:
+                print(f'reference type changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1

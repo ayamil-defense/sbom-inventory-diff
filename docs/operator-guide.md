@@ -41,3 +41,7 @@ Use [containment examples](../README.md#containment-review) to detect declared p
 ## Review declared license labels
 
 Use the [license declaration fixture](../README.md#license-declaration-review) to detect exact ID, name and expression label-set changes for unchanged component identity/version pairs. This is metadata drift evidence, not a compliance check. Auxiliary license text and URLs are ignored. Check coverage and distinguish a missing label from a declared label; repeated components retain counts by exact label set. For private reporting use `--licenses --summary-only`; never infer legal rights or obligations from a match.
+
+## Review external-reference declarations by type
+
+Run the [reference-type fixture](../README.md#external-reference-type-review) to detect changes in declared external-reference counts by label for otherwise shared component identity/version pairs. Missing declarations are not proof of missing artifacts. URLs and all other reference fields are ignored; no network resources are visited. Confirm unexpected changes by inspecting trusted build metadata, and use `--reference-types --summary-only` to avoid sharing component identities or type labels.

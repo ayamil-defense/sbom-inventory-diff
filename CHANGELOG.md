@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Add opt-in external-reference type histogram review for shared identity/version pairs, including repeated and nested occurrences, reference count drift and coverage.
+- Bound reference input and type labels; omit URLs and all auxiliary reference fields, without accessing any resources.
+- Preserve default output and add aggregate-only summary, two synthetic fixtures and eight regression tests.
+
 ## 0.8.0
 
 - Add opt-in declared license ID/name/expression label-set drift; compare shared identity/version pairs with occurrence counts and coverage.
