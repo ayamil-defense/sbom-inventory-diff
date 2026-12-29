@@ -1,0 +1,22 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "synthetic-demo",
+      "version": "1.0",
+      "properties": [
+        {
+          "name": "synthetic:build-label",
+          "value": "synthetic-not-compared"
+        },
+        {
+          "name": "synthetic:review-marker",
+          "value": "synthetic-not-compared"
+        }
+      ]
+    }
+  ]
+}

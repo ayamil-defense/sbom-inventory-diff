@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.9.0 · Python standard library · Offline**
+**Ayamil Defense · v0.10.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Property-name review](#property-name-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -188,6 +188,23 @@ Each occurrence contributes a histogram of exact case-sensitive type labels. Ord
 
 This is intentionally a **declared-type-only** comparison. It ignores reference URLs, comments, hashes and other fields, does not validate labels against an enumeration, does not test resource availability or evidence validity, and never retrieves links or inspects their contents. A URL-only change is not detected. Nested components are included; root application metadata, services and unmatched versions are excluded. A matching report does not establish authenticity or provenance. Use equivalent exporter settings, confirm actual evidence separately using trusted material, and do not add counts across overlapping modes.
 
+## Property-name review
+
+Use `--property-names` to flag changes in the types of build or inventory metadata *labels* attached to shared exact identity/version pairs. For instance, if a previously declared review-state property disappears from the candidate BOM, the ordinary inventory may still match. Review the exporter and source evidence instead of assuming the property was removed by an attack.
+
+Linux / macOS:
+
+    python3 sbom_compare.py examples/property-names-before.json examples/property-names-after.json --property-names --format json
+
+Windows PowerShell:
+
+    py -3 sbom_compare.py examples/property-names-before.json examples/property-names-after.json --property-names --summary-only
+    $LASTEXITCODE
+
+The synthetic example exits 1 in this mode and 0 by default. Every occurrence contributes a sorted histogram of exact case-sensitive property names; duplicates and repeated/nested component occurrences count separately. Missing and empty arrays are equivalent. A malformed array, entry, or missing/invalid name yields exit 2 when selected, including on unshared components. Names must satisfy the existing nonblank bounded-label requirements, and each document may contain up to 100,000 declared property entries within the existing input byte/depth limits.
+
+The JSON `property_names` object contains `count`, `shared_pairs`, `covered_pairs` (shared pairs with property names on either side), and `changes` with each pair's before/after name histogram variants and occurrence counts. Summary mode retains only aggregate counts. **Property values are deliberately neither compared nor validated by this mode and never appear in the added report.** A value-only change is not detected. No inference about security, compliance or provenance is made. Other fields, root metadata, services and nonshared versions are excluded. Do not add overlapping report counts. Names themselves can be sensitive; prefer summary mode before sharing.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -202,7 +219,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license/reference-type counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license/reference-type/property-name counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

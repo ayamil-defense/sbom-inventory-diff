@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Add opt-in property-name histogram drift for shared exact component identity/version pairs, including repeated/nested occurrences and coverage.
+- Bound declaration counts and labels; deliberately ignore property values and do not disclose them in reports.
+- Preserve default behavior and summary privacy; add synthetic fixtures and eleven targeted regression tests.
+
 ## 0.9.0
 
 - Add opt-in external-reference type histogram review for shared identity/version pairs, including repeated and nested occurrences, reference count drift and coverage.

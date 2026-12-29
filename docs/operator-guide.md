@@ -45,3 +45,7 @@ Use the [license declaration fixture](../README.md#license-declaration-review) t
 ## Review external-reference declarations by type
 
 Run the [reference-type fixture](../README.md#external-reference-type-review) to detect changes in declared external-reference counts by label for otherwise shared component identity/version pairs. Missing declarations are not proof of missing artifacts. URLs and all other reference fields are ignored; no network resources are visited. Confirm unexpected changes by inspecting trusted build metadata, and use `--reference-types --summary-only` to avoid sharing component identities or type labels.
+
+## Compare property-name declarations
+
+Use `--property-names` on equivalent exporter snapshots to review the disappearance or addition of component metadata labels. Detailed results retain exact names and histogram counts for shared identity/version pairs; names may be internal, so use `--summary-only` before sharing. Property values are ignored deliberately, including value-only changes. Fix malformed name declarations if exit 2; a zero-coverage match provides no property-name evidence. Confirm changes against your approved source metadata; this is not security or provenance attestation.
