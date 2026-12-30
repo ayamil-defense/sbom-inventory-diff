@@ -49,3 +49,7 @@ Run the [reference-type fixture](../README.md#external-reference-type-review) to
 ## Compare property-name declarations
 
 Use `--property-names` on equivalent exporter snapshots to review the disappearance or addition of component metadata labels. Detailed results retain exact names and histogram counts for shared identity/version pairs; names may be internal, so use `--summary-only` before sharing. Property values are ignored deliberately, including value-only changes. Fix malformed name declarations if exit 2; a zero-coverage match provides no property-name evidence. Confirm changes against your approved source metadata; this is not security or provenance attestation.
+
+## Compare explicit and embedded version evidence
+
+Use `--version-evidence` to detect drift in the raw embedded PURL and explicit version declarations for shared identity/version pairs. Check the raw disagreement diagnostics even on exit 0. Raw strings are intentionally not percent-decoded or normalized; different raw spellings can be equivalent, so reconcile against trusted build metadata. `--summary-only` hides declaration strings while retaining counts. This is release review evidence, not a provenance claim.

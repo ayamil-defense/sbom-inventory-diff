@@ -1,10 +1,10 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.10.0 · Python standard library · Offline**
+**Ayamil Defense · v0.11.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
-[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Property-name review](#property-name-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
+[Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Property-name review](#property-name-review) · [Version evidence review](#version-evidence-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 ## Quick start
 
@@ -205,6 +205,25 @@ The synthetic example exits 1 in this mode and 0 by default. Every occurrence co
 
 The JSON `property_names` object contains `count`, `shared_pairs`, `covered_pairs` (shared pairs with property names on either side), and `changes` with each pair's before/after name histogram variants and occurrence counts. Summary mode retains only aggregate counts. **Property values are deliberately neither compared nor validated by this mode and never appear in the added report.** A value-only change is not detected. No inference about security, compliance or provenance is made. Other fields, root metadata, services and nonshared versions are excluded. Do not add overlapping report counts. Names themselves can be sensitive; prefer summary mode before sharing.
 
+## Version evidence review
+
+Use `--version-evidence` when the explicit component `version` takes precedence over an embedded PURL version in the normal inventory comparison. A candidate can change or lose one version declaration without changing the effective inventory identity/version.
+
+Linux / macOS:
+
+    python3 sbom_compare.py examples/version-evidence-before.json examples/version-evidence-after.json --version-evidence --format json
+
+Windows PowerShell:
+
+    py -3 sbom_compare.py examples/version-evidence-before.json examples/version-evidence-after.json --version-evidence --summary-only
+    $LASTEXITCODE
+
+The synthetic example reports one shared pair's version evidence changed, zero ordinary inventory changes, and exit 1. Without the flag it exits 0. Each repeated or nested occurrence contributes its exact explicit version (or null) and raw embedded PURL version (or null). PURL qualifiers and subpaths are not treated as version declarations. Order does not matter, but occurrence counts of distinct declaration pairs do.
+
+The `version_evidence` object contains `count`, `shared_pairs`, `covered_pairs` (pairs with any declaration on either side), `raw_disagreement_pairs` (before/after counts of shared pairs where at least one occurrence has both declarations with unequal raw strings) and `changes` with before/after declaration variants and counts. Summary mode retains only aggregate fields; no declaration strings or identities. A matching inventory that has identical unequal raw strings on both sides still exits 0, but the diagnostic counts remain visible.
+
+**Evidence is compared as exact raw text.** This does not percent-decode PURL versions, canonicalize equivalent ecosystem spellings, validate provenance, query registries or decide whether a raw difference is a semantic contradiction. Reconcile unexpected differences against the trusted build metadata. Versions that do not overlap still appear in the ordinary inventory; root metadata and services are excluded. No version declarations on either side means the pair is uncovered. Use equivalent exporters and do not sum overlapping change totals. Detailed reports may contain sensitive version strings.
+
 ## Occurrence counts and privacy
 
 By default, repeated copies of an identical component and version remain a diagnostic rather than a failure. For a reproducibility check that treats a change in the number of occurrences as drift, add `--occurrences`. It reports changed identity/version pairs, including additions and removals (a missing pair has count 0). Do not sum this count with the inventory change totals: these are overlapping views of the same comparison.
@@ -219,7 +238,7 @@ py -3 sbom_compare.py baseline.json candidate.json --occurrences --summary-only 
 $LASTEXITCODE
 ```
 
-`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license/reference-type/property-name counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
+`--summary-only` removes individual identities, versions, component references and paths from successful text and JSON output, retaining comparison status, aggregate change counts, duplicate-group counts, and any requested dependency/occurrence/hash evidence/scope/supplier/containment/license/reference-type/property-name/version-evidence counts. It also suppresses individual digest values, algorithms and per-component scope distributions. It does not alter exit codes or hide incomplete input errors. Aggregate counts can themselves be sensitive; review before sharing. Detailed output remains the default.
 
 ## Tests and maintenance
 

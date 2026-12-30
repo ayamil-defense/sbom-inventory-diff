@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Add opt-in explicit/PURL version-declaration evidence comparison for shared exact identity/version pairs, with occurrence variants and coverage.
+- Report per-side raw-disagreement pair counts without treating unchanged raw differences as automatic drift; no decoding or network lookup.
+- Preserve default behavior and count-only summary privacy; add synthetic fixtures and ten regression tests.
+
 ## 0.10.0
 
 - Add opt-in property-name histogram drift for shared exact component identity/version pairs, including repeated/nested occurrences and coverage.

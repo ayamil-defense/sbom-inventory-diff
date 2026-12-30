@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.10.0'
+VERSION = '0.11.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -429,6 +429,53 @@ def property_name_diff(before, after):
             'changes': rows}
 
 
+def version_evidence_inventory(doc):
+    """Retain exact explicit and raw PURL version declarations per occurrence."""
+    result = {}
+    for row in component_rows(doc):
+        pair = identity(row)  # validates the same fields and PURL structure as default mode
+        explicit, purl = field(row, 'version'), field(row, 'purl')
+        raw = None
+        if purl is not None:
+            path = purl.partition('#')[0].partition('?')[0]
+            _, sep, embedded = path.partition('@')
+            if sep:
+                raw = embedded
+        result.setdefault(pair, Counter())[(explicit, raw)] += 1
+    return result
+
+
+def version_evidence_diff(before, after):
+    def order(signature):
+        return tuple((value is not None, value or '') for value in signature)
+
+    def variants(counts):
+        return [{'explicit_version': explicit, 'purl_version_raw': raw,
+                 'occurrences': counts[explicit, raw]}
+                for explicit, raw in sorted(counts, key=order)]
+
+    def disagreement(counts):
+        return any(explicit is not None and raw is not None and explicit != raw
+                   for explicit, raw in counts)
+
+    shared = before.keys() & after.keys()
+    rows, covered = [], 0
+    raw_disagreements = {'before': 0, 'after': 0}
+    for key, version in sorted(shared, key=lambda p: (p[0], p[1] is not None, p[1] or '')):
+        old, new = before[key, version], after[key, version]
+        if not any(explicit is not None or raw is not None
+                   for counts in (old, new) for explicit, raw in counts):
+            continue
+        covered += 1
+        raw_disagreements['before'] += disagreement(old)
+        raw_disagreements['after'] += disagreement(new)
+        if old != new:
+            rows.append({'identity': list(key), 'version': version,
+                         'before_variants': variants(old), 'after_variants': variants(new)})
+    return {'count': len(rows), 'shared_pairs': len(shared), 'covered_pairs': covered,
+            'raw_disagreement_pairs': raw_disagreements, 'changes': rows}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -481,6 +528,8 @@ def summary(report):
         result['reference_types'] = {k: report['reference_types'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'property_names' in report:
         result['property_names'] = {k: report['property_names'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
+    if 'version_evidence' in report:
+        result['version_evidence'] = {k: report['version_evidence'][k] for k in ('count', 'shared_pairs', 'covered_pairs', 'raw_disagreement_pairs')}
     if 'suppliers' in report:
         result['suppliers'] = {k: report['suppliers'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     return result
@@ -510,6 +559,8 @@ def main(argv=None):
                     help='also compare declared external-reference type counts for shared pairs, not URLs')
     ap.add_argument('--property-names', action='store_true',
                     help='also compare declared component property name counts for shared pairs, not values')
+    ap.add_argument('--version-evidence', action='store_true',
+                    help='also compare explicit and raw PURL version declarations for shared pairs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -544,6 +595,10 @@ def main(argv=None):
         if args.property_names:
             report['property_names'] = property_name_diff(property_name_inventory(before), property_name_inventory(after))
             if report['property_names']['count']:
+                report['status'] = 'different'
+        if args.version_evidence:
+            report['version_evidence'] = version_evidence_diff(version_evidence_inventory(before), version_evidence_inventory(after))
+            if report['version_evidence']['count']:
                 report['status'] = 'different'
         if args.containment:
             report['containment'] = containment_diff(containment_inventory(before), containment_inventory(after))
@@ -607,6 +662,10 @@ def main(argv=None):
             print(f'reference type changes: {report["reference_types"]["count"]}/{report["reference_types"]["covered_pairs"]} covered shared identity/version pairs')
         if args.property_names:
             print(f'property name changes: {report["property_names"]["count"]}/{report["property_names"]["covered_pairs"]} covered shared identity/version pairs')
+        if args.version_evidence:
+            evidence = report['version_evidence']
+            print(f'version evidence changes: {evidence["count"]}/{evidence["covered_pairs"]} covered shared identity/version pairs')
+            print(f'raw version disagreement pairs: before {evidence["raw_disagreement_pairs"]["before"]}, after {evidence["raw_disagreement_pairs"]["after"]}')
     else:
         print(report['status'].upper())
         for bucket,rows in report['changes'].items():
@@ -647,6 +706,12 @@ def main(argv=None):
             print(f'property name coverage: {report["property_names"]["covered_pairs"]}/{report["property_names"]["shared_pairs"]} shared identity/version pairs')
             for row in report['property_names']['changes']:
                 print(f'property name changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.version_evidence:
+            evidence = report['version_evidence']
+            print(f'version evidence coverage: {evidence["covered_pairs"]}/{evidence["shared_pairs"]} shared identity/version pairs')
+            print(f'raw version disagreement pairs: before {evidence["raw_disagreement_pairs"]["before"]}, after {evidence["raw_disagreement_pairs"]["after"]}')
+            for row in evidence['changes']:
+                print(f'version evidence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
     return 0 if report['status']=='match' else 1
