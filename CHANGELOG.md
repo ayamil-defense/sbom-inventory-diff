@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 — 2026-12-31
+
+- Add opt-in `--component-types` comparison of declared type occurrence histograms for shared exact identity/version pairs, particularly type changes concealed by stable PURL identity. Preserve default output and count-only privacy.
+
 ## 0.11.0
 
 - Add opt-in explicit/PURL version-declaration evidence comparison for shared exact identity/version pairs, with occurrence variants and coverage.

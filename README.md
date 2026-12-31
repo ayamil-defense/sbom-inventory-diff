@@ -1,6 +1,6 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.11.0 · Python standard library · Offline**
+**Ayamil Defense · v0.12.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
@@ -246,3 +246,8 @@ $LASTEXITCODE
     python -m py_compile sbom_compare.py
 
 The included CI runs the same synthetic suite on Linux and Windows. See [CHANGELOG.md](CHANGELOG.md) for version history.
+
+
+## Component type evidence review
+
+Add `--component-types` when type labels matter to your inventory review. For shared exact identity/version pairs, it compares declared component type occurrence counts, accounting for nested and duplicate rows. A PURL-based identity can remain stable when its declared component type changes. Coordinate-based identities already include type, so a changed type there can appear as an addition/removal instead. Combined with `--summary-only`, only change and shared-pair counts are emitted. This compares declarations, not schema validation, classification accuracy or component authenticity.

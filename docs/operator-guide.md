@@ -53,3 +53,7 @@ Use `--property-names` on equivalent exporter snapshots to review the disappeara
 ## Compare explicit and embedded version evidence
 
 Use `--version-evidence` to detect drift in the raw embedded PURL and explicit version declarations for shared identity/version pairs. Check the raw disagreement diagnostics even on exit 0. Raw strings are intentionally not percent-decoded or normalized; different raw spellings can be equivalent, so reconcile against trusted build metadata. `--summary-only` hides declaration strings while retaining counts. This is release review evidence, not a provenance claim.
+
+### Component type comparison
+
+Add `--component-types` to the normal command to compare exact declared type occurrence counts for shared identity/version pairs. Use `--summary-only` for count-only output. This is not an independent classification or authenticity check.

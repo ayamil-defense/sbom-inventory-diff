@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.11.0'
+VERSION = '0.12.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -476,6 +476,25 @@ def version_evidence_diff(before, after):
             'raw_disagreement_pairs': raw_disagreements, 'changes': rows}
 
 
+def component_type_inventory(doc):
+    """Compare declared type labels, retaining occurrence counts for shared pairs."""
+    result = {}
+    for row in component_rows(doc):
+        result.setdefault(identity(row), Counter())[field(row, 'type', True)] += 1
+    return result
+
+
+def component_type_diff(before, after):
+    shared = before.keys() & after.keys()
+    changes = []
+    for key, version in sorted(shared, key=lambda p: (p[0], p[1] is not None, p[1] or '')):
+        old, new = before[key, version], after[key, version]
+        if old != new:
+            changes.append({'identity': list(key), 'version': version,
+                            'before_types': dict(sorted(old.items())), 'after_types': dict(sorted(new.items()))})
+    return {'count': len(changes), 'shared_pairs': len(shared), 'changes': changes}
+
+
 def sorted_versions(versions):
     return sorted(versions,key=lambda v:(v is not None,v or ''))
 
@@ -528,6 +547,8 @@ def summary(report):
         result['reference_types'] = {k: report['reference_types'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
     if 'property_names' in report:
         result['property_names'] = {k: report['property_names'][k] for k in ('count', 'shared_pairs', 'covered_pairs')}
+    if 'component_types' in report:
+        result['component_types'] = {k: report['component_types'][k] for k in ('count', 'shared_pairs')}
     if 'version_evidence' in report:
         result['version_evidence'] = {k: report['version_evidence'][k] for k in ('count', 'shared_pairs', 'covered_pairs', 'raw_disagreement_pairs')}
     if 'suppliers' in report:
@@ -561,6 +582,8 @@ def main(argv=None):
                     help='also compare declared component property name counts for shared pairs, not values')
     ap.add_argument('--version-evidence', action='store_true',
                     help='also compare explicit and raw PURL version declarations for shared pairs')
+    ap.add_argument('--component-types', action='store_true',
+                    help='also compare declared component type occurrence counts for shared pairs')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -599,6 +622,10 @@ def main(argv=None):
         if args.version_evidence:
             report['version_evidence'] = version_evidence_diff(version_evidence_inventory(before), version_evidence_inventory(after))
             if report['version_evidence']['count']:
+                report['status'] = 'different'
+        if args.component_types:
+            report['component_types'] = component_type_diff(component_type_inventory(before), component_type_inventory(after))
+            if report['component_types']['count']:
                 report['status'] = 'different'
         if args.containment:
             report['containment'] = containment_diff(containment_inventory(before), containment_inventory(after))
@@ -662,6 +689,8 @@ def main(argv=None):
             print(f'reference type changes: {report["reference_types"]["count"]}/{report["reference_types"]["covered_pairs"]} covered shared identity/version pairs')
         if args.property_names:
             print(f'property name changes: {report["property_names"]["count"]}/{report["property_names"]["covered_pairs"]} covered shared identity/version pairs')
+        if args.component_types:
+            print(f'component type changes: {report["component_types"]["count"]}/{report["component_types"]["shared_pairs"]} shared identity/version pairs')
         if args.version_evidence:
             evidence = report['version_evidence']
             print(f'version evidence changes: {evidence["count"]}/{evidence["covered_pairs"]} covered shared identity/version pairs')
@@ -706,6 +735,9 @@ def main(argv=None):
             print(f'property name coverage: {report["property_names"]["covered_pairs"]}/{report["property_names"]["shared_pairs"]} shared identity/version pairs')
             for row in report['property_names']['changes']:
                 print(f'property name changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
+        if args.component_types:
+            for row in report['component_types']['changes']:
+                print(f'component type changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         if args.version_evidence:
             evidence = report['version_evidence']
             print(f'version evidence coverage: {evidence["covered_pairs"]}/{evidence["shared_pairs"]} shared identity/version pairs')
