@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1 — 2027-01-01
+
+- Reject symlink/reparse ancestry and UNC/device paths; validate pre-open and post-read size, mtime and ctime. No network checking; synthetic fail-closed tests.
+
 ## 0.12.0 — 2026-12-31
 
 - Add opt-in `--component-types` comparison of declared type occurrence histograms for shared exact identity/version pairs, particularly type changes concealed by stable PURL identity. Preserve default output and count-only privacy.

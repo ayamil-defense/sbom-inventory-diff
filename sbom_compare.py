@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.12.0'
+VERSION = '0.12.1'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -35,18 +35,30 @@ def unique(pairs):
 def reject_constant(_):
     raise ValueError('invalid JSON number')
 
+def is_reparse(info):
+    return bool(getattr(info, 'st_file_attributes', 0) & 0x400)
+
 def read_document(path):
+    path = Path(os.path.abspath(path))
+    if os.name == 'nt' and path.drive.startswith(chr(92) * 2):
+        raise ValueError('UNC/device paths are unsupported')
+    for parent in reversed(path.parents):
+        info = parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or is_reparse(info):
+            raise ValueError('ordinary parent directories required')
     before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or before.st_size > LIMIT:
+    if not stat.S_ISREG(before.st_mode) or is_reparse(before) or before.st_size > LIMIT:
         raise ValueError('not an ordinary file within the 16 MiB limit')
     flags = os.O_RDONLY | getattr(os,'O_NOFOLLOW',0) | getattr(os,'O_NONBLOCK',0) | getattr(os,'O_BINARY',0)
     with os.fdopen(os.open(path,flags),'rb') as stream:
         opened = os.fstat(stream.fileno())
-        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev,opened.st_ino)!=(before.st_dev,before.st_ino) or opened.st_size > LIMIT:
+        if (not stat.S_ISREG(opened.st_mode) or is_reparse(opened) or opened.st_size > LIMIT
+                or (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
+                != (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)):
             raise ValueError('input changed or is too large')
         payload = stream.read(LIMIT + 1)
         after = os.fstat(stream.fileno())
-        if len(payload)>LIMIT or len(payload)!=opened.st_size or (after.st_size,after.st_mtime_ns)!=(opened.st_size,opened.st_mtime_ns):
+        if len(payload)>LIMIT or len(payload)!=opened.st_size or (after.st_size,after.st_mtime_ns,after.st_ctime_ns)!=(opened.st_size,opened.st_mtime_ns,opened.st_ctime_ns):
             raise ValueError('input changed or is too large')
     doc = json.loads(payload.decode('utf-8-sig'),object_pairs_hook=unique,parse_constant=reject_constant)
     if type(doc) is not dict or doc.get('bomFormat')!='CycloneDX' or doc.get('specVersion') not in ('1.4','1.5','1.6','1.7'):
