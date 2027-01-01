@@ -7,7 +7,7 @@ Review what changed between two CycloneDX JSON inventories before approving a so
 [Quick start](#quick-start) · [Read the result](#read-the-result) · [Comparison rules](#comparison-rules) · [Dependency review](#dependency-review) · [Hash evidence review](#hash-evidence-review) · [Component scope review](#component-scope-review) · [Supplier declaration review](#supplier-declaration-review) · [Containment review](#containment-review) · [License declaration review](#license-declaration-review) · [External-reference type review](#external-reference-type-review) · [Property-name review](#property-name-review) · [Version evidence review](#version-evidence-review) · [Occurrence counts and privacy](#occurrence-counts-and-privacy) · [Operator guide](docs/operator-guide.md)
 
 
-Input paths must use ordinary local parent directories and ordinary files, not symlinks or Windows reparse points. The tool rejects observed metadata drift during opening and reading; this cannot guarantee a coherent snapshot against concurrent swaps.
+Input paths must use ordinary local parent directories and ordinary files, not symlinks or Windows reparse points. The tool compares pre-open file identity/size on all platforms, opening-time modification/change times on POSIX, and opened-handle metadata during reading on all platforms; this cannot guarantee a coherent snapshot against concurrent swaps.
 
 ## Quick start
 

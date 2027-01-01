@@ -53,8 +53,10 @@ def read_document(path):
     with os.fdopen(os.open(path,flags),'rb') as stream:
         opened = os.fstat(stream.fileno())
         if (not stat.S_ISREG(opened.st_mode) or is_reparse(opened) or opened.st_size > LIMIT
-                or (opened.st_dev, opened.st_ino, opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns)
-                != (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns)):
+                or (opened.st_dev, opened.st_ino, opened.st_size)
+                != (before.st_dev, before.st_ino, before.st_size)
+                or (os.name != "nt" and (opened.st_mtime_ns, opened.st_ctime_ns)
+                    != (before.st_mtime_ns, before.st_ctime_ns))):
             raise ValueError('input changed or is too large')
         payload = stream.read(LIMIT + 1)
         after = os.fstat(stream.fileno())

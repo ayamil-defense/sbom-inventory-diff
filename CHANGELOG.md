@@ -2,7 +2,7 @@
 
 ## 0.12.1 — 2027-01-01
 
-- Reject symlink/reparse ancestry and UNC/device paths; validate pre-open and post-read size, mtime and ctime. No network checking; synthetic fail-closed tests.
+- Reject symlink/reparse ancestry and UNC/device paths; validate pre-open and post-read size, mtime and ctime (Windows uses identity/size before opening and handle timestamps during reading). No network checking; synthetic fail-closed tests.
 
 ## 0.12.0 — 2026-12-31
 

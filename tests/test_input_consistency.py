@@ -26,7 +26,7 @@ class InputConsistency(unittest.TestCase):
         with TemporaryDirectory() as td:
             p = Path(td)/'input.json'
             p.write_text(DOC, encoding='utf-8')
-            for key in ('st_size', 'st_mtime_ns', 'st_ctime_ns'):
+            for key in (('st_size',) if a.os.name == 'nt' else ('st_size', 'st_mtime_ns', 'st_ctime_ns')):
                 with self.subTest(key=key), patch.object(a.os, 'fstat', return_value=changed(p.stat(), key)):
                     with self.assertRaises(ValueError):
                         a.read_document(p)
