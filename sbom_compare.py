@@ -8,7 +8,7 @@ import stat
 import sys
 import re
 
-VERSION = '0.12.1'
+VERSION = '0.13.0'
 LIMIT = 16 << 20
 MAX_COMPONENTS = 50_000
 MAX_DEPTH = 32
@@ -540,11 +540,36 @@ def occurrence_diff(before, after):
     return {'count': len(rows), 'changes': rows}
 
 
+def inventory_coverage(inv):
+    """Count evidence presence for all occurrences, without exposing identity values."""
+    counts = dict.fromkeys(('occurrences', 'identities', 'identity_version_pairs',
+                            'purl_occurrences', 'coordinate_occurrences',
+                            'missing_version_occurrences', 'purl_missing_version_occurrences',
+                            'duplicate_occurrences'), 0)
+    counts['identities'] = len(inv)
+    for key, versions in inv.items():
+        counts['identity_version_pairs'] += len(versions)
+        for version, count in versions.items():
+            counts['occurrences'] += count
+            counts['duplicate_occurrences'] += count - 1
+            if key[0] == 'purl':
+                counts['purl_occurrences'] += count
+                if version is None:
+                    counts['purl_missing_version_occurrences'] += count
+            else:
+                counts['coordinate_occurrences'] += count
+            if version is None:
+                counts['missing_version_occurrences'] += count
+    return counts
+
+
 def summary(report):
     """Return counts only, never identifiers, versions, or paths."""
     result = {'schema': report['schema'], 'status': report['status'],
               'summary_only': True, 'counts': report['counts'],
               'duplicate_groups': {k: len(v) for k, v in report['duplicates'].items()}}
+    if 'inventory_coverage' in report:
+        result['inventory_coverage'] = report['inventory_coverage']
     if 'dependencies' in report:
         result['dependencies'] = {'counts': report['dependencies']['counts']}
     if 'occurrences' in report:
@@ -598,6 +623,8 @@ def main(argv=None):
                     help='also compare explicit and raw PURL version declarations for shared pairs')
     ap.add_argument('--component-types', action='store_true',
                     help='also compare declared component type occurrence counts for shared pairs')
+    ap.add_argument('--inventory-coverage', action='store_true',
+                    help='report aggregate identity and effective-version coverage for both documents')
     ap.add_argument('--summary-only', action='store_true',
                     help='omit all component identifiers, versions and digest values from the report')
     args = ap.parse_args(argv)
@@ -605,6 +632,8 @@ def main(argv=None):
         before, after = read_document(args.before), read_document(args.after)
         old, new = inventory(before), inventory(after)
         report = diff(old, new)
+        if args.inventory_coverage:
+            report['inventory_coverage'] = {'before': inventory_coverage(old), 'after': inventory_coverage(new)}
         if args.occurrences:
             report['occurrences'] = occurrence_diff(old, new)
             if report['occurrences']['count']:
@@ -760,6 +789,9 @@ def main(argv=None):
                 print(f'version evidence changed: {json.dumps(row,sort_keys=True,ensure_ascii=True)}')
         for side,rows in report['duplicates'].items():
             print(f'{side} duplicate identity/version groups: {len(rows)}')
+    if args.format == 'text' and args.inventory_coverage:
+        for side, counts in report['inventory_coverage'].items():
+            print(f'{side} inventory coverage: ' + '; '.join(f'{key}={value}' for key, value in counts.items()))
     return 0 if report['status']=='match' else 1
 
 if __name__=='__main__':

@@ -1,6 +1,6 @@
 # SBOM Inventory Diff
 
-**Ayamil Defense · v0.12.1 · Python standard library · Offline**
+**Ayamil Defense · v0.13.0 · Python standard library · Offline**
 
 Review what changed between two CycloneDX JSON inventories before approving a software release. The comparison reads two explicit local files; it never downloads dependencies, runs components, sends reports anywhere or modifies the inputs.
 
@@ -254,3 +254,12 @@ The included CI runs the same synthetic suite on Linux and Windows. See [CHANGEL
 ## Component type evidence review
 
 Add `--component-types` when type labels matter to your inventory review. For shared exact identity/version pairs, it compares declared component type occurrence counts, accounting for nested and duplicate rows. A PURL-based identity can remain stable when its declared component type changes. Coordinate-based identities already include type, so a changed type there can appear as an addition/removal instead. Combined with `--summary-only`, only change and shared-pair counts are emitted. This compares declarations, not schema validation, classification accuracy or component authenticity.
+
+
+## Inventory coverage diagnostics
+
+Use `--inventory-coverage` to compare aggregate identity and effective-version coverage for both documents:
+
+    python3 sbom_compare.py examples/before.json examples/after.json --inventory-coverage --summary-only --format json
+
+The per-side counts include total component occurrences, distinct identities, distinct identity/version pairs, PURL versus fallback-coordinate occurrences, missing effective versions, PURL occurrences missing a version, and duplicate occurrences beyond the first per identity/version pair. Nested components count; application metadata is excluded. Explicit versions and PURL-derived versions follow existing identity rules. Counts are available in both text and JSON and do not disclose identifiers. This is informative only: it does not change exit status, assert full SBOM schema validity or prove completeness. A match with missing version evidence still needs review. Existing report shapes are unchanged unless requested.

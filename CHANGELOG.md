@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 — 2027-01-02
+
+- Add opt-in aggregate inventory coverage diagnostics for both documents, including missing effective versions, identity types and duplicate occurrences; preserve existing exit status and summary privacy.
+
 ## 0.12.1 — 2027-01-01
 
 - Reject symlink/reparse ancestry and UNC/device paths; validate pre-open and post-read size, mtime and ctime (Windows uses identity/size before opening and handle timestamps during reading). No network checking; synthetic fail-closed tests.

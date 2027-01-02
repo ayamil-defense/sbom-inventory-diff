@@ -57,3 +57,12 @@ Use `--version-evidence` to detect drift in the raw embedded PURL and explicit v
 ### Component type comparison
 
 Add `--component-types` to the normal command to compare exact declared type occurrence counts for shared identity/version pairs. Use `--summary-only` for count-only output. This is not an independent classification or authenticity check.
+
+
+## Inventory coverage diagnostics
+
+Use `--inventory-coverage` to compare aggregate identity and effective-version coverage for both documents:
+
+    python3 sbom_compare.py examples/before.json examples/after.json --inventory-coverage --summary-only --format json
+
+The per-side counts include total component occurrences, distinct identities, distinct identity/version pairs, PURL versus fallback-coordinate occurrences, missing effective versions, PURL occurrences missing a version, and duplicate occurrences beyond the first per identity/version pair. Nested components count; application metadata is excluded. Explicit versions and PURL-derived versions follow existing identity rules. Counts are available in both text and JSON and do not disclose identifiers. This is informative only: it does not change exit status, assert full SBOM schema validity or prove completeness. A match with missing version evidence still needs review. Existing report shapes are unchanged unless requested.
